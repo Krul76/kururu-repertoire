@@ -475,7 +475,7 @@ function isNew(dateText){
   const today = new Date();
   const diff = (today - date) / (1000 * 60 * 60 * 24);
 
-  return diff <= 30;
+  return diff <= 20;
 }
 
 function isCastMatch(song, selectedCast){
@@ -722,11 +722,23 @@ async function loadSongs(){
 
     sortSongs();
 
-    const dates = allSongs.map(song => song.date).filter(Boolean);
+    const latestDate = allSongs
+      .map(song => {
+        const date = new Date(
+          String(song.date || "").replace(/\./g,"/").replace(/-/g,"/")
+        );
+        return isNaN(date) ? null : date;
+      })
+      .filter(Boolean)
+      .sort((a,b) => b - a)[0];
 
-    if(dates.length){
+    if(latestDate){
+      const year = latestDate.getFullYear();
+      const month = String(latestDate.getMonth() + 1).padStart(2,"0");
+      const day = String(latestDate.getDate()).padStart(2,"0");
+
       document.getElementById("lastUpdate").textContent =
-        `✧ Last Update　${dates[dates.length - 1]} ✧`;
+        `✧ Last Update　${year}/${month}/${day} ✧`;
     }
 
   }catch(error){
