@@ -164,32 +164,56 @@ h1{
   padding:0 4px;
 }
 
-.categories{
-  display:grid;
-  grid-template-columns:repeat(2,1fr);
-  gap:8px;
+.categories-wrap{
+  position:relative;
   margin-bottom:12px;
 }
 
+.categories-wrap::after{
+  content:"";
+  position:absolute;
+  top:0;
+  right:0;
+  width:36px;
+  height:100%;
+  background:linear-gradient(to right, rgba(232,247,255,0), #e8f7ff);
+  pointer-events:none;
+}
+
+.categories{
+  display:flex;
+  gap:8px;
+  overflow-x:auto;
+  padding:2px 28px 8px 2px;
+  -webkit-overflow-scrolling:touch;
+  scrollbar-width:thin;
+}
+
 .cat{
+  flex:0 0 auto;
   border:1px solid #9fc2ed;
+  border-radius:999px;
   background:rgba(255,255,255,.48);
   color:#5f91d2;
-  padding:8px 5px;
+  padding:10px 14px;
   text-align:center;
+  font-family:inherit;
   font-size:13px;
   cursor:pointer;
 }
 
 .cat.active{
-  background:rgba(143,184,232,.22);
+  background:#5f91d2;
+  border-color:#5f91d2;
+  color:#fff;
+  font-weight:700;
 }
 
 .tag-filters{
   display:grid;
   grid-template-columns:repeat(4,1fr);
   gap:8px;
-  margin-bottom:20px;
+  margin-bottom:12px;
 }
 
 .tag-filter{
@@ -251,12 +275,13 @@ h1{
 
 .badge{
   border:1px solid rgba(143,184,232,.65);
+  border-radius:999px;
   background:rgba(255,255,255,.42);
   color:#5f91d2;
-  padding:1px 6px;
+  padding:2px 9px;
   min-width:50px;
   text-align:center;
-  font-size:9px;
+  font-size:10px;
   line-height:1.5;
 }
 
@@ -265,10 +290,83 @@ h1{
   top:10px;
   right:10px;
   border:1px solid #8fb8e8;
+  border-radius:999px;
   background:rgba(255,255,255,.75);
-  padding:2px 8px;
+  padding:2px 9px;
   font-size:9px;
   letter-spacing:.12em;
+}
+
+.candidate-bar{
+  position:sticky;
+  top:8px;
+  z-index:20;
+  display:flex;
+  gap:8px;
+  margin:0 0 8px;
+  padding:6px 0;
+  background:rgba(232,247,255,.92);
+}
+
+.candidate-toggle,
+.candidate-copy,
+.candidate-clear{
+  border:1px solid #9fc2ed;
+  border-radius:999px;
+  background:rgba(255,255,255,.80);
+  color:#5f91d2;
+  padding:10px 12px;
+  font-family:inherit;
+  font-size:12px;
+  cursor:pointer;
+}
+
+.candidate-toggle{
+  flex:1;
+}
+
+.candidate-toggle.active{
+  background:#5f91d2;
+  border-color:#5f91d2;
+  color:#fff;
+  font-weight:700;
+}
+
+.candidate-copy:disabled,
+.candidate-clear:disabled{
+  opacity:.45;
+  cursor:default;
+}
+
+.candidate-message{
+  margin:0 0 10px;
+  text-align:center;
+  font-size:11px;
+  color:#7aa7dc;
+}
+
+.candidate-message:empty{
+  display:none;
+}
+
+.candidate-btn{
+  margin-left:auto;
+  border:1px solid #9fc2ed;
+  border-radius:999px;
+  background:rgba(255,255,255,.65);
+  color:#5f91d2;
+  padding:5px 10px;
+  min-height:32px;
+  font-family:inherit;
+  font-size:11px;
+  cursor:pointer;
+}
+
+.candidate-btn.active{
+  background:#5f91d2;
+  border-color:#5f91d2;
+  color:#fff;
+  font-weight:700;
 }
 
 .empty{
@@ -329,7 +427,8 @@ h1{
 
 @media(min-width:640px){
   body{ padding:24px; }
-  .categories{ grid-template-columns:repeat(4,1fr); }
+  .categories{ flex-wrap:wrap; overflow-x:visible; padding-right:2px; }
+  .categories-wrap::after{ display:none; }
   h1{ font-size:34px; }
 }
 </style>
@@ -379,7 +478,9 @@ h1{
 
   <div id="secretMessage"></div>
 
-  <div class="categories" id="categoryButtons"></div>
+  <div class="categories-wrap">
+    <div class="categories" id="categoryButtons"></div>
+  </div>
 
   <div class="tag-filters" id="tagButtons">
     <div class="tag-filter active" data-tag="全て">全て</div>
@@ -387,6 +488,20 @@ h1{
     <div class="tag-filter" data-tag="ハモリ">ハモリ</div>
     <div class="tag-filter" data-tag="十八番">十八番</div>
   </div>
+
+  <div class="candidate-bar">
+    <button id="candidateToggleBtn" class="candidate-toggle" type="button" aria-pressed="false">
+      ♡ リクエスト候補（0）
+    </button>
+    <button id="candidateCopyBtn" class="candidate-copy" type="button" disabled>
+      コピー
+    </button>
+    <button id="candidateClearBtn" class="candidate-clear" type="button" disabled>
+      クリア
+    </button>
+  </div>
+
+  <div class="candidate-message" id="candidateMessage" aria-live="polite"></div>
 
   <div id="songList"></div>
 
@@ -408,6 +523,67 @@ let castSongs = [];
 let currentCategory = "全曲";
 let currentTag = "全て";
 let visibleCount = 50;
+let candidateOnly = false;
+let candidateKeys = loadCandidateKeys();
+
+function songKey(song){
+  return [song.title, song.artist].join("\n");
+}
+
+function loadCandidateKeys(){
+  try{
+    const saved = JSON.parse(
+      localStorage.getItem("krul-repertoire-candidates") || "[]"
+    );
+    return new Set(Array.isArray(saved) ? saved : []);
+  }catch(error){
+    return new Set();
+  }
+}
+
+function saveCandidateKeys(){
+  try{
+    localStorage.setItem(
+      "krul-repertoire-candidates",
+      JSON.stringify([...candidateKeys])
+    );
+  }catch(error){
+  }
+}
+
+function updateCandidateBar(){
+  const toggleBtn = document.getElementById("candidateToggleBtn");
+
+  toggleBtn.textContent = `♡ リクエスト候補（${candidateKeys.size}）`;
+  toggleBtn.classList.toggle("active", candidateOnly);
+  toggleBtn.setAttribute("aria-pressed", String(candidateOnly));
+
+  document.getElementById("candidateCopyBtn").disabled =
+    candidateKeys.size === 0;
+  document.getElementById("candidateClearBtn").disabled =
+    candidateKeys.size === 0;
+}
+
+function refreshCandidateButtons(){
+  document.querySelectorAll(".candidate-btn").forEach(button => {
+    const key = decodeURIComponent(button.dataset.candidateKey);
+    const isCandidate = candidateKeys.has(key);
+
+    button.classList.toggle("active", isCandidate);
+    button.setAttribute("aria-pressed", String(isCandidate));
+    button.setAttribute(
+      "aria-label",
+      isCandidate ? "リクエスト候補から外す" : "リクエスト候補に追加"
+    );
+    button.textContent = isCandidate ? "♥ 候補入り" : "♡ 候補";
+  });
+}
+
+function getCandidateSongs(){
+  return [...candidateKeys]
+    .map(key => allSongs.find(song => songKey(song) === key))
+    .filter(Boolean);
+}
 
 function parseCSV(text){
   const rows = [];
@@ -496,6 +672,8 @@ function isCastMatch(song, selectedCast){
 
 function makeCard(song){
   const badges = [];
+  const key = songKey(song);
+  const isCandidate = candidateKeys.has(key);
 
   if(song.category){
     badges.push(song.category);
@@ -522,6 +700,14 @@ function makeCard(song){
       <div class="source">作品・出典　${song.source || "-"}</div>
       <div class="badges">
         ${badges.map(b => `<span class="badge">${b}</span>`).join("")}
+        <button
+          class="candidate-btn ${isCandidate ? "active" : ""}"
+          type="button"
+          data-candidate-key="${encodeURIComponent(key)}"
+          aria-pressed="${isCandidate}"
+          aria-label="${isCandidate ? "リクエスト候補から外す" : "リクエスト候補に追加"}">
+          ${isCandidate ? "♥ 候補入り" : "♡ 候補"}
+        </button>
       </div>
     </section>
   `;
@@ -562,9 +748,9 @@ function renderCategoryButtons(){
   const container = document.getElementById("categoryButtons");
 
   container.innerHTML = categories.map(category => `
-    <div class="cat ${category === currentCategory ? "active" : ""}" data-category="${category}">
+    <button type="button" class="cat ${category === currentCategory ? "active" : ""}" data-category="${category}">
       ${category}
-    </div>
+    </button>
   `).join("");
 
   container.querySelectorAll(".cat").forEach(button => {
@@ -573,6 +759,11 @@ function renderCategoryButtons(){
       button.classList.add("active");
       currentCategory = button.dataset.category;
       visibleCount = 50;
+      button.scrollIntoView({
+        behavior:"smooth",
+        inline:"center",
+        block:"nearest"
+      });
       renderSongs();
     });
   });
@@ -623,7 +814,10 @@ function getFilteredSongs(){
     const matchCast =
       isCastMatch(song, selectedCast);
 
-    return matchCategory && matchKeyword && matchTag && matchCast;
+    const matchCandidate =
+      !candidateOnly || candidateKeys.has(songKey(song));
+
+    return matchCategory && matchKeyword && matchTag && matchCast && matchCandidate;
   });
 }
 
@@ -637,7 +831,11 @@ function renderSongs(){
   document.getElementById("songList").innerHTML =
     visibleSongs.length
       ? visibleSongs.map(makeCard).join("")
-      : `<div class="empty">該当する曲がありません</div>`;
+      : `<div class="empty">${
+          candidateOnly && candidateKeys.size === 0
+            ? "まだリクエスト候補がありません<br>曲カードの「♡ 候補」を押してね"
+            : "該当する曲がありません"
+        }</div>`;
 
   if(filtered.length > visibleCount){
     loadMoreBtn.classList.remove("hidden");
@@ -835,7 +1033,115 @@ document.querySelectorAll(".tag-filter").forEach(button => {
   });
 });
 
-  document.getElementById("loadMoreBtn").addEventListener("click", () => {
+  document.addEventListener("click", event => {
+  const button = event.target.closest(".candidate-btn");
+
+  if(!button){
+    return;
+  }
+
+  const key = decodeURIComponent(button.dataset.candidateKey);
+
+  if(candidateKeys.has(key)){
+    candidateKeys.delete(key);
+  }else{
+    candidateKeys.add(key);
+  }
+
+  saveCandidateKeys();
+  updateCandidateBar();
+  document.getElementById("candidateMessage").textContent = "";
+  renderSongs();
+  refreshCandidateButtons();
+});
+
+let savedFilterState = null;
+
+function applyFilterState(state){
+  currentCategory = state.category;
+  currentTag = state.tag;
+  document.getElementById("searchInput").value = state.keyword;
+  document.getElementById("castSelect").value = state.cast;
+
+  document.querySelectorAll(".cat").forEach(button => {
+    button.classList.toggle(
+      "active",
+      button.dataset.category === currentCategory
+    );
+  });
+
+  document.querySelectorAll(".tag-filter").forEach(button => {
+    button.classList.toggle("active", button.dataset.tag === currentTag);
+  });
+
+  showSecretMessage();
+}
+
+document.getElementById("candidateToggleBtn").addEventListener("click", () => {
+  candidateOnly = !candidateOnly;
+
+  if(candidateOnly){
+    savedFilterState = {
+      category:currentCategory,
+      tag:currentTag,
+      keyword:document.getElementById("searchInput").value,
+      cast:document.getElementById("castSelect").value
+    };
+    applyFilterState({
+      category:"全曲",
+      tag:"全て",
+      keyword:"",
+      cast:""
+    });
+  }else if(savedFilterState){
+    applyFilterState(savedFilterState);
+    savedFilterState = null;
+  }
+
+  visibleCount = 50;
+  updateCandidateBar();
+  renderSongs();
+});
+
+document.getElementById("candidateCopyBtn").addEventListener("click", async () => {
+  const songs = getCandidateSongs();
+
+  if(songs.length === 0){
+    return;
+  }
+
+  const text = songs
+    .map(song => `♪ ${song.title}／${song.artist}`)
+    .join("\n");
+
+  try{
+    await navigator.clipboard.writeText(text);
+  }catch(error){
+    const textarea = document.createElement("textarea");
+    textarea.value = text;
+    textarea.style.position = "fixed";
+    textarea.style.opacity = "0";
+    document.body.appendChild(textarea);
+    textarea.select();
+    document.execCommand("copy");
+    textarea.remove();
+  }
+
+  document.getElementById("candidateMessage").textContent =
+    "候補をコピーしました♡";
+});
+
+document.getElementById("candidateClearBtn").addEventListener("click", () => {
+  candidateKeys.clear();
+  saveCandidateKeys();
+  updateCandidateBar();
+  document.getElementById("candidateMessage").textContent =
+    "候補をクリアしました";
+  renderSongs();
+  refreshCandidateButtons();
+});
+
+document.getElementById("loadMoreBtn").addEventListener("click", () => {
   visibleCount += 50;
   renderSongs();
 });
@@ -847,6 +1153,7 @@ document.getElementById("topBtn").addEventListener("click", () => {
 });
 
 async function init(){
+  updateCandidateBar();
   await loadSongs();
   await loadCastSongs();
   renderCategoryButtons();
